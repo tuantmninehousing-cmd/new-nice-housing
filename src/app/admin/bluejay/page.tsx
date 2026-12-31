@@ -4,7 +4,7 @@ import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { ChevronLeft, Link2, Save } from "lucide-react";
 
-interface State { has_api_key: boolean; header_name: string; property_id: string; proxy_host: string }
+interface State { has_api_key: boolean; header_name: string; property_id: string; proxy_host: string; booking_url: string; price_sheet_url: string; weak_secret: boolean }
 
 const hint: React.CSSProperties = { fontSize: "12px", color: "#64748b", margin: "4px 0 8px", lineHeight: 1.5 };
 const btn: React.CSSProperties = { padding: "10px 16px", borderRadius: 8, border: "1px solid #cbd5e1", background: "#fff", cursor: "pointer", fontWeight: 600, fontSize: 13 };
@@ -17,6 +17,8 @@ export default function AdminBluejayPage() {
   const [apiKey, setApiKey] = useState("");
   const [propertyId, setPropertyId] = useState("");
   const [proxy, setProxy] = useState("");
+  const [bookingUrl, setBookingUrl] = useState("");
+  const [sheetUrl, setSheetUrl] = useState("");
   const [from, setFrom] = useState(ymd(new Date(Date.now() + 86400000)));
   const [to, setTo] = useState(ymd(new Date(Date.now() + 2 * 86400000)));
   const [busy, setBusy] = useState(false);
@@ -26,7 +28,7 @@ export default function AdminBluejayPage() {
   useEffect(() => {
     fetch("/api/admin/bluejay")
       .then((r) => r.json())
-      .then((d: State & { error?: string }) => { if (d && !d.error) { setState(d); setPropertyId(d.property_id); } })
+      .then((d: State & { error?: string }) => { if (d && !d.error) { setState(d); setPropertyId(d.property_id); setBookingUrl(d.booking_url); setSheetUrl(d.price_sheet_url); } })
       .catch(() => setMsg({ ok: false, text: "Không tải được cài đặt." }));
   }, []);
 
@@ -47,7 +49,7 @@ export default function AdminBluejayPage() {
 
   const save = async (e?: React.FormEvent) => {
     e?.preventDefault();
-    const d = await call({ action: "save", api_key: apiKey, property_id: propertyId, proxy_url: proxy });
+    const d = await call({ action: "save", api_key: apiKey, property_id: propertyId, proxy_url: proxy, booking_url: bookingUrl, price_sheet_url: sheetUrl });
     if (d.ok) { setApiKey(""); setProxy(""); setMsg({ ok: true, text: "Đã lưu." }); } else setMsg({ ok: false, text: d.error || "Không lưu được." });
   };
 
@@ -69,6 +71,8 @@ export default function AdminBluejayPage() {
 
       {msg && <div className="admin-form-error" style={{ backgroundColor: msg.ok ? "#dcfce7" : "#fee2e2", color: msg.ok ? "#166534" : "#991b1b", border: "none" }}>{msg.text}</div>}
 
+      {state?.weak_secret && <div className="admin-form-error" style={{ marginBottom: 16 }}>Máy chủ web chưa đặt JWT_SECRET riêng nên trang quản trị chưa được khóa chặt. Nhờ người quản máy chủ đặt giúp trong file .env.</div>}
+
       <form onSubmit={save}>
         <div className="admin-form-card" style={{ marginBottom: 24 }}>
           <div className="admin-form-card-header">
@@ -86,6 +90,16 @@ export default function AdminBluejayPage() {
               <label className="admin-form-label">Mã cơ sở trên Bluejay (property id)</label>
               <p style={hint}>Ví dụ 6224. Chưa biết thì để trống, bấm “Kiểm tra kết nối” để xem danh sách cơ sở.</p>
               <input type="text" className="admin-form-input" value={propertyId} onChange={(e) => setPropertyId(e.target.value)} placeholder="6224" />
+            </div>
+            <div className="admin-form-field">
+              <label className="admin-form-label">Link Sheet báo giá ngắn hạn</label>
+              <p style={hint}>Mở đúng trang giá trong Google Sheet rồi dán nguyên link trên thanh địa chỉ. Web và Nine lấy giá theo Sheet, anh sửa giá thì khoảng 10 phút sau web đổi theo. Sheet cần để “Bất kỳ ai có link đều xem được”.</p>
+              <input type="url" className="admin-form-input" value={sheetUrl} onChange={(e) => setSheetUrl(e.target.value)} placeholder="https://docs.google.com/spreadsheets/..." />
+            </div>
+            <div className="admin-form-field">
+              <label className="admin-form-label">Link đặt phòng Bluejay cho khách</label>
+              <p style={hint}>Có link: nút “Đặt phòng” trên web mở thẳng trang đặt phòng Bluejay. Để trống: khách gửi yêu cầu ngay trên web và lễ tân nhận tin trong nhóm Telegram.</p>
+              <input type="url" className="admin-form-input" value={bookingUrl} onChange={(e) => setBookingUrl(e.target.value)} placeholder="https://..." />
             </div>
             <div className="admin-form-field">
               <label className="admin-form-label">Proxy (không bắt buộc) — {state?.proxy_host ? "đang dùng " + state.proxy_host : "không dùng"}</label>
@@ -109,6 +123,7 @@ export default function AdminBluejayPage() {
         <div className="admin-form-card-body" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
             <button type="button" style={btnMain} disabled={busy} onClick={() => run({ action: "test" }, "Kết nối Bluejay thành công.")}>Kiểm tra kết nối</button>
+            <button type="button" style={btn} disabled={busy} onClick={() => run({ action: "prices" }, "Đọc được giá trong Sheet.")}>Đọc thử Sheet giá</button>
             <button type="button" style={btn} disabled={busy} onClick={() => run({ action: "roomtypes" }, "Đã lấy danh sách loại phòng.")}>Xem loại phòng</button>
             <input type="date" className="admin-form-input" style={{ width: 160 }} value={from} onChange={(e) => setFrom(e.target.value)} aria-label="Ngày nhận phòng" />
             <input type="date" className="admin-form-input" style={{ width: 160 }} value={to} onChange={(e) => setTo(e.target.value)} aria-label="Ngày trả phòng" />

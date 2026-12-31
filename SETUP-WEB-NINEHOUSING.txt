@@ -71,6 +71,12 @@ Giao diện
                                           "chỗ nghỉ" trong trang quản trị (trường match).
 - src/context/LanguageContext.tsx, src/i18n/vi.json, en.json, ja.json, ko.json – chữ các trang còn lại.
 - public/nine/*.jpg                     – ảnh tòa nhà tạm (480×360) và ảnh đầu trang (800×600; nên thay ảnh ≥1920px).
+Đặt phòng, giá, Bluejay
+- src/app/dat-phong/page.tsx, src/views/BookingView/BookingView.tsx – trang gửi yêu cầu đặt phòng (4 ngôn ngữ).
+- src/app/api/booking-request/route.ts  – nhận yêu cầu, lưu và báo nhóm Telegram.
+- src/app/api/public/booking/route.ts   – giá, link đặt phòng, tình trạng phòng cho trang khách xem.
+- src/lib/priceSheet.ts                 – đọc Sheet báo giá. src/lib/availability.ts – ghép phòng trống Bluejay với giá Sheet.
+- src/lib/bluejay.ts                    – gọi API Bluejay. src/app/admin/bluejay/page.tsx – trang cài đặt.
 Chat Nine
 - src/components/Nine/ChatNine.tsx      – khung chat của khách (hỏi tin lễ tân mỗi 4 giây, trong 30 phút).
 - src/lib/nineChat.ts                   – đọc/ghi cài đặt bí mật, soạn "kiến thức" cho Nine từ nine.ts, gọi Claude,
@@ -86,15 +92,20 @@ Chat Nine
 5. CÁCH CÁC PHẦN HOẠT ĐỘNG
 ======================================================================
 Đặt phòng
-- Khách chọn tòa + hạng phòng, xem bảng giá, bấm "Đặt phòng" → mở trang chi tiết "chỗ nghỉ" tương ứng trong
-  trang quản trị → khách gửi yêu cầu → đơn nằm ở mục Đơn hàng trong trang quản trị → lễ tân xác nhận.
-- Tòa chưa có "chỗ nghỉ" trong trang quản trị (22 Kim Mã, 92 Đào Tấn, 60 Linh Lang) thì nút dẫn xuống mục Liên hệ.
-- CHƯA nối Bluejay: web chưa tự biết phòng trống.
+- Trang quản trị → mục Bluejay có 4 ô: khóa API, mã cơ sở, link Sheet báo giá, link đặt phòng Bluejay.
+- Đã có link đặt phòng Bluejay: nút "Đặt phòng" mở thẳng trang Bluejay.
+- Chưa có link: nút mở trang /dat-phong. Khách điền ngày ở + liên hệ → web báo ngay vào nhóm Telegram NineHousing CSKH
+  ("🛎 YÊU CẦU ĐẶT PHÒNG TỪ WEB") → lễ tân xác nhận và tạo đơn trên Bluejay. Web KHÔNG tự tạo đơn trên Bluejay.
+  Không báo được vào nhóm thì web nói thật với khách và mời gọi hotline. Bản lưu: config/booking-requests.jsonl trên máy chủ.
+- Giá trên web lấy từ Sheet báo giá, đọc lại mỗi 10 phút. Không đọc được thì dùng bản đọc gần nhất, rồi mới tới bảng trong nine.ts.
+- Các API đơn hàng, tài khoản, doanh thu và mọi lệnh thêm/sửa/xóa chỉ chạy khi đã đăng nhập quản trị (src/middleware.ts).
 Khuyến mãi
 - Trang chủ hiện 3 bài mới nhất đăng ở mục Blogs TỪ NGÀY 22/11/2026 trở đi; chưa có thì ghi "chưa có chương trình".
 Chat Nine
 - Khách nhắn → máy chủ gọi Claude (mẫu claude-haiku-5-5) kèm dữ liệu tòa nhà/giá → trả lời bằng ngôn ngữ của khách.
-- Nine KHÔNG biết phòng trống, không tự đặt phòng, không tự tính thuế phí, không nói số căn của từng hạng phòng;
+- Có khóa Bluejay: Nine xem phòng trống trên Bluejay cho đúng ngày khách hỏi rồi mới tư vấn, giá theo Sheet. Loại phòng Bluejay
+  không mở bán trực tuyến thì Nine nói lễ tân kiểm tra thêm. Chưa có khóa: Nine nói lễ tân sẽ xác nhận phòng trống.
+- Nine không tự đặt phòng, không tự tính thuế phí, không nói số căn của từng hạng phòng;
   khi khách muốn đặt thì xin ngày ở, số người, tên, số điện thoại/Zalo và nói lễ tân sẽ xác nhận.
 - Mỗi lượt hỏi đáp gửi về nhóm Telegram dạng "🌐 Chat web #mã", kèm 2 nút:
     💬 Trả lời khách        – mở trang trả lời: xem cả cuộc chat, gõ nội dung, bấm "Gửi cho khách".
@@ -117,6 +128,9 @@ Vào https://ninehousing.com/admin → mục "Chat Nine":
    (không phải dòng "apikey_..."). Dán → Lưu → bấm "Hỏi thử Nine". Tài khoản cần có tiền nạp sẵn.
 4) Ô "Ghi chú thêm cho Nine": giờ nhận/trả phòng, chính sách hủy, khuyến mãi đang chạy…
 Các mã này lưu ở config/nine-chat.json trên máy chủ, không hiện lại ra ngoài.
+Mục "Bluejay" trong trang quản trị: khóa API Bluejay, mã cơ sở 6224, link Sheet báo giá, link đặt phòng (nếu có) → Lưu → bấm
+"Kiểm tra kết nối" và "Đọc thử Sheet giá". Bluejay chỉ nhận IP đã cho phép: nhờ Bluejay mở cho IP máy chủ web, hoặc nhập proxy.
+Lưu ở config/bluejay.json.
 
 ======================================================================
 7. DỰNG LẠI TỪ ĐẦU (khi mất máy chủ hoặc chuyển máy chủ)

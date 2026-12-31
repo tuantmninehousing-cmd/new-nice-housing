@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import { Hotel } from '../../types/hotel';
 import { renderStars } from '../../utils/format';
 import { useLanguage } from '@/context/LanguageContext';
+import { fromPrice, useBooking } from '@/lib/useBooking';
 
 interface HotelCardProps {
     hotel: Hotel;
@@ -11,7 +12,8 @@ interface HotelCardProps {
 }
 
 export const HotelCard: React.FC<HotelCardProps> = ({ hotel, onClick }) => {
-    const { t } = useLanguage();
+    const { t, language } = useLanguage();
+    const booking = useBooking();
     const [isFav, setIsFav] = useState(false);
 
     return (
@@ -46,7 +48,7 @@ export const HotelCard: React.FC<HotelCardProps> = ({ hotel, onClick }) => {
                         <div className="rating-label">{hotel.ratingLabel}<br />{hotel.reviews} {t('common.reviews_count')}</div> */}
                     </div>
                     <div className="card-price">
-                        <div className="price-num">{hotel.price}</div>
+                        <div className="price-num">{fromPrice(hotel, booking, language)}</div>
                     </div>
                 </div>
             </div>

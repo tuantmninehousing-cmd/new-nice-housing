@@ -7,7 +7,8 @@ import https from "https";
 import tls from "tls";
 
 const CONFIG_FILE = path.join(process.cwd(), "config", "bluejay.json");
-export const BLUEJAY_BASE = "https://api1.bluejaypms.com/api/v2";
+// Khóa của Nine Housing chạy trên máy api-pms (theo trạm báo đơn); tài liệu Bluejay lại ghi api1. Thử lần lượt, đúng địa chỉ nào thì lưu lại.
+export const BLUEJAY_BASES = ["https://api-pms.bluejaypms.com/api/v2", "https://api-pms.bluejaypms.com/v2", "https://api1.bluejaypms.com/api/v2"];
 // Tài liệu Bluejay ghi "apikey gửi trong Header" nhưng không nói rõ tên; thử lần lượt các tên này.
 export const HEADER_NAMES = ["apikey", "ApiKey", "api-key", "x-api-key"];
 
@@ -15,6 +16,9 @@ export interface BluejayConfig {
   api_key?: string;
   header_name?: string;
   property_id?: string;
+  base_url?: string;
+  booking_url?: string; // link đặt phòng Bluejay cho khách; có link thì nút Đặt phòng trên web mở link này
+  price_sheet_url?: string; // link Google Sheet báo giá ngắn hạn, để web và Nine lấy giá
   proxy_url?: string; // ví dụ http://user:pass@144.79.12.110:8080 – dùng khi Bluejay chỉ cho phép địa chỉ IP của proxy
 }
 
@@ -105,10 +109,10 @@ function rawRequest(url: string, method: string, headers: Record<string, string>
 export async function bluejayRequest(
   cfg: BluejayConfig,
   endpoint: string,
-  opts: { method?: "GET" | "POST"; query?: Record<string, string | number | undefined>; body?: unknown; headerName?: string } = {}
+  opts: { method?: "GET" | "POST"; query?: Record<string, string | number | undefined>; body?: unknown; headerName?: string; baseUrl?: string; timeoutMs?: number } = {}
 ): Promise<BluejayResult> {
   if (!cfg.api_key) return { status: 0, ok: false, json: null, text: "", error: "Chưa lưu khóa API Bluejay" };
-  const url = new URL(BLUEJAY_BASE + endpoint);
+  const url = new URL((opts.baseUrl || cfg.base_url || BLUEJAY_BASES[0]) + endpoint);
   Object.entries(opts.query || {}).forEach(([k, v]) => {
     if (v !== undefined && v !== "") url.searchParams.set(k, String(v));
   });
@@ -116,7 +120,7 @@ export async function bluejayRequest(
   const body = opts.body !== undefined ? JSON.stringify(opts.body) : undefined;
   if (body) headers["content-type"] = "application/json";
   try {
-    const r = await rawRequest(url.toString(), opts.method || "GET", headers, body, cfg.proxy_url || undefined, 25000);
+    const r = await rawRequest(url.toString(), opts.method || "GET", headers, body, cfg.proxy_url || undefined, opts.timeoutMs || 25000);
     let json: unknown = null;
     try {
       json = JSON.parse(r.text);
@@ -127,19 +131,23 @@ export async function bluejayRequest(
   }
 }
 
-/** Thử kết nối: tìm tên header đúng, lưu lại nếu thành công. */
+/** Thử kết nối: tìm địa chỉ và tên header đúng, lưu lại nếu thành công. */
 export async function testBluejay(cfg: BluejayConfig) {
-  const tried: { header: string; status: number; note: string }[] = [];
-  const names = cfg.header_name ? [cfg.header_name, ...HEADER_NAMES.filter((h) => h !== cfg.header_name)] : HEADER_NAMES;
-  for (const headerName of names) {
-    const r = await bluejayRequest(cfg, "/properties", { headerName, query: { limit: 50 } });
-    const blocked = !r.json && /cloudflare|access denied|forbidden|blocked/i.test(r.text);
-    tried.push({ header: headerName, status: r.status, note: r.error || (blocked ? "Bị chặn trước khi tới Bluejay (thường do địa chỉ IP chưa được cho phép)" : r.ok ? "Thành công" : r.text.replace(/\s+/g, " ").slice(0, 200)) });
-    if (r.ok && r.json) {
-      if (cfg.header_name !== headerName) await writeBluejayConfig({ header_name: headerName });
-      return { ok: true, header: headerName, tried, data: r.json };
+  const tried: { base: string; header: string; status: number; note: string }[] = [];
+  const first = <T,>(saved: T | undefined, all: T[]) => (saved ? [saved, ...all.filter((x) => x !== saved)] : all);
+  for (const baseUrl of first(cfg.base_url, BLUEJAY_BASES)) {
+    for (const headerName of first(cfg.header_name, HEADER_NAMES)) {
+      const r = await bluejayRequest(cfg, "/properties", { baseUrl, headerName, query: { limit: 50 } });
+      const blocked = !r.json && /cloudflare|access denied|forbidden|blocked/i.test(r.text);
+      const note = r.error || (blocked ? "Bị chặn trước khi tới Bluejay (thường do địa chỉ IP chưa được cho phép)" : r.ok && r.json ? "Thành công" : r.text.replace(/\s+/g, " ").slice(0, 200));
+      tried.push({ base: baseUrl, header: headerName, status: r.status, note });
+      if (r.ok && r.json) {
+        await writeBluejayConfig({ base_url: baseUrl, header_name: headerName });
+        return { ok: true, header: headerName, tried, data: r.json };
+      }
+      // Lỗi mạng, bị chặn IP hoặc sai đường dẫn: đổi tên header cũng vô ích, sang địa chỉ khác
+      if (r.status === 0 || r.status === 404 || blocked) break;
     }
-    if (r.status === 0 || blocked) break; // lỗi mạng hoặc bị chặn IP: thử tên header khác cũng vô ích
   }
   return { ok: false, header: "", tried, data: null };
 }

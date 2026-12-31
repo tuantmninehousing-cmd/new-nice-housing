@@ -83,8 +83,11 @@ export async function POST(request: Request) {
 
     let reply: string | null = null;
     let aiError = "";
+    let checked = "";
     try {
-      reply = await askClaude(cfg, messages);
+      const r = await askClaude(cfg, messages);
+      reply = r?.text || null;
+      if (r?.checks.length) checked = `\n(Nine đã xem Bluejay: ${r.checks.join("; ")})`;
     } catch (e) {
       aiError = e instanceof Error ? e.message : "lỗi";
       console.error("nine-chat", aiError);
@@ -95,7 +98,7 @@ export async function POST(request: Request) {
     // Gửi nội dung tư vấn về nhóm Telegram CSKH
     const note = usedAi ? "" : `\n⚠️ Nine chưa trả lời được${cfg.anthropic_key ? " (lỗi kết nối AI)" : " (chưa cài khóa AI)"} — lễ tân cần trả lời khách.`;
     await logMessage(sessionId, "nine", reply);
-    const sent = await sendTelegram(cfg, `${head}\nKhách: ${last}\nNine: ${reply}${note}${tail}`, undefined, buttons);
+    const sent = await sendTelegram(cfg, `${head}\nKhách: ${last}\nNine: ${reply}${checked}${note}${tail}`, undefined, buttons);
     if (sent.messageId) await linkTelegramMessage(sessionId, sent.messageId);
 
     return NextResponse.json({ reply, ai: usedAi });

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { ADMIN_COOKIE_NAME, verifyAdminToken } from "@/lib/auth";
+import { reloadPrices, sheetCsvUrl } from "@/lib/priceSheet";
 import { bluejayRequest, readBluejayConfig, testBluejay, trimForView, writeBluejayConfig } from "@/lib/bluejay";
 
 export const dynamic = "force-dynamic";
@@ -16,7 +17,7 @@ async function publicState() {
   try {
     if (cfg.proxy_url) proxyHost = new URL(cfg.proxy_url).host;
   } catch { /* bỏ qua */ }
-  return { has_api_key: !!cfg.api_key, header_name: cfg.header_name || "", property_id: cfg.property_id || "", proxy_host: proxyHost };
+  return { has_api_key: !!cfg.api_key, header_name: cfg.header_name || "", property_id: cfg.property_id || "", booking_url: cfg.booking_url || "", price_sheet_url: cfg.price_sheet_url || "", weak_secret: !process.env.JWT_SECRET, proxy_host: proxyHost };
 }
 
 const isDate = (v: unknown): v is string => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v);
@@ -39,7 +40,18 @@ export async function POST(request: NextRequest) {
       if (typeof body.property_id === "string") patch.property_id = body.property_id.replace(/[^0-9]/g, "");
       if (typeof body.proxy_url === "string" && body.proxy_url.trim()) patch.proxy_url = body.proxy_url;
       if (body.clear_proxy === true) patch.proxy_url = "";
+      if (typeof body.booking_url === "string") {
+        const link = body.booking_url.trim();
+        if (link && !/^https:\/\/[^\s"'<>]+$/i.test(link)) return NextResponse.json({ ok: false, error: "Link đặt phòng phải bắt đầu bằng https://" });
+        patch.booking_url = link;
+      }
+      if (typeof body.price_sheet_url === "string") {
+        const link = body.price_sheet_url.trim();
+        if (link && !sheetCsvUrl(link)) return NextResponse.json({ ok: false, error: "Link Sheet báo giá phải là link docs.google.com/spreadsheets" });
+        patch.price_sheet_url = link;
+      }
       await writeBluejayConfig(patch);
+      if ("price_sheet_url" in patch) await reloadPrices();
       return NextResponse.json({ ok: true, state: await publicState() });
     }
 
@@ -48,6 +60,12 @@ export async function POST(request: NextRequest) {
     if (action === "test") {
       const r = await testBluejay(cfg);
       return NextResponse.json({ ok: r.ok, header: r.header, tried: r.tried, data: trimForView(r.data), state: await publicState() });
+    }
+
+    if (action === "prices") {
+      const p = await reloadPrices();
+      const names: Record<string, string> = { sheet: "Sheet báo giá", cache: "bản đọc Sheet gần nhất", static: "bảng giá có sẵn trong web" };
+      return NextResponse.json({ ok: p.source === "sheet", error: p.source === "sheet" ? "" : `chưa đọc được Sheet, đang dùng ${names[p.source]}`, data: p.rows.map((x) => `${x.building} ${x.rooms.join("/") || "tầng " + x.floors.join("/")} ${x.label} ${x.area}: ${x.weekday} / ${x.weekend}`) });
     }
 
     if (action === "roomtypes") {

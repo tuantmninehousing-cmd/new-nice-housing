@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { Hotel } from '../../types/hotel';
 import { useLanguage } from '@/context/LanguageContext';
 import { AM, AR, BUILDINGS, Building, DIST, HOME_TEXT, LANGS, Q, RoomRow, TY, UN } from '@/data/nine';
+import { bookingPath, useBooking, vnd } from '@/lib/useBooking';
 import { HOTLINE, HOTLINE_TEL } from '@/components/Layout/Navbar';
 
 interface BlogPost {
@@ -29,7 +30,7 @@ const LOCALES = ['vi-VN', 'en-US', 'ja-JP', 'ko-KR'];
 const PROMO_FROM = new Date('2026-11-22T00:00:00+07:00').getTime();
 
 // Chữ dùng cho bản đang chạy thật (4 ngôn ngữ, thứ tự vi, en, ja, ko).
-// Phần đặt phòng: khách gửi yêu cầu, lễ tân xác nhận (chưa nối lịch phòng tự động).
+// Phần đặt phòng: chưa cài link Bluejay thì khách gửi yêu cầu, lễ tân xác nhận; đã cài thì khách đặt thẳng trên Bluejay (các chữ có đuôi Link).
 const LIVE = {
     bookLead: [
         'Chọn tòa nhà và hạng phòng, xem giá, rồi gửi yêu cầu đặt phòng. Lễ tân Nine Housing kiểm tra phòng trống và xác nhận lại với bạn.',
@@ -77,6 +78,15 @@ const LIVE = {
         'ご希望の日程・人数・エリアをお知らせください。最適なお部屋と料金をすぐにご案内します。',
         '날짜, 인원, 원하시는 지역을 알려 주세요. 알맞은 객실과 요금을 바로 안내해 드립니다.',
     ],
+    bookLeadLink: [
+        'Chọn tòa nhà và hạng phòng, xem giá, rồi đặt thẳng trên trang đặt phòng của Nine Housing.',
+        'Choose a building and room type, see the rates, then book directly on the Nine Housing booking page.',
+        '物件と部屋タイプを選んで料金を確認し、Nine Housingの予約ページで直接ご予約ください。',
+        '건물과 객실 타입을 고르고 요금을 확인한 뒤 Nine Housing 예약 페이지에서 바로 예약하세요.',
+    ],
+    noRoom: ['Không thấy phòng phù hợp? Gửi yêu cầu cho lễ tân', 'Can’t find a room? Send our front desk a request', '合う部屋がない場合はスタッフにリクエスト', '맞는 객실이 없으면 프런트에 요청하기'],
+    step2TextLink: ['Chọn ngày, chọn phòng còn trống và điền thông tin trên trang đặt phòng.', 'Pick your dates, choose an available room and fill in your details on the booking page.', '予約ページで日程と空室を選び、情報を入力してください。', '예약 페이지에서 날짜와 빈 객실을 선택하고 정보를 입력하세요.'],
+    details: ['Xem ảnh và tiện nghi', 'See photos and amenities', '写真と設備を見る', '사진 및 편의시설 보기'],
     call: ['Gọi', 'Call', '電話', '전화'],
 };
 
@@ -85,6 +95,7 @@ export const HomeView: React.FC<HomeViewProps> = ({ hotels, onNavigateToDetails 
     const { language } = useLanguage();
     const li = Math.max(0, LANGS.findIndex((l) => l[0] === language));
     const T = HOME_TEXT[language];
+    const { link, prices } = useBooking();
 
     const [area, setArea] = useState('all');
     const [code, setCode] = useState(BUILDINGS[0].code);
@@ -122,7 +133,6 @@ export const HomeView: React.FC<HomeViewProps> = ({ hotels, onNavigateToDetails 
         return map;
     }, [hotels]);
 
-    const money = (k: number) => (k * 1000).toLocaleString(LOCALES[li]) + ' ₫';
     const roomLabel = (x: RoomRow) => TY[x[0]][li] + ' · ' + x[1] + ' m²' + (x[2] ? ' · ' + Q[x[2]][li] : '');
     const typeSummary = (b: Building) => Array.from(new Set(b.r.map((x) => TY[x[0]][li]))).join(' · ');
     const descOf = (b: Building) => [b.units + ' ' + UN[li], DIST[b.d][li], typeSummary(b)].join(' · ');
@@ -138,10 +148,9 @@ export const HomeView: React.FC<HomeViewProps> = ({ hotels, onNavigateToDetails 
         document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     };
 
-    const book = (b: Building) => {
-        const h = hotelOf[b.code];
-        if (h) onNavigateToDetails(h);
-        else document.getElementById('lien-he')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    const book = (b: Building, room: number) => {
+        if (link) window.open(link, '_blank', 'noopener');
+        else router.push(bookingPath(b.code, room));
     };
 
     const pickBuilding = (c: string) => { setCode(c); setRoomIdx(0); };
@@ -238,6 +247,7 @@ export const HomeView: React.FC<HomeViewProps> = ({ hotels, onNavigateToDetails 
                                     <p className="desc">{descOf(b)}</p>
                                     <div className="nh-tags">{b.am.map((a) => <span key={a}>{AM[a][li]}</span>)}</div>
                                     <p className="types">{T.bld.types}: <b>{typesOf(b)}</b></p>
+                                    {hotelOf[b.code] && <p style={{ margin: 0, fontSize: '14px' }}><button type="button" className="nh-textlink" onClick={() => onNavigateToDetails(hotelOf[b.code] as Hotel)}>{LIVE.details[li]}</button></p>}
                                 </div>
                             </article>
                         ))}
@@ -249,9 +259,9 @@ export const HomeView: React.FC<HomeViewProps> = ({ hotels, onNavigateToDetails 
             <div id="dat-phong" className="nh-anchor nh-wrap nh-pad">
                 <p className="nh-eyebrow">{T.book.eyebrow}</p>
                 <h2>{T.book.h2}</h2>
-                <p className="nh-lead" style={{ maxWidth: '720px', marginBottom: '28px' }}>{LIVE.bookLead[li]}</p>
+                <p className="nh-lead" style={{ maxWidth: '720px', marginBottom: '28px' }}>{link ? LIVE.bookLeadLink[li] : LIVE.bookLead[li]}</p>
 
-                <form className="nh-book-form" aria-label={T.book.h2} onSubmit={(e) => { e.preventDefault(); book(sel); }}>
+                <form className="nh-book-form" aria-label={T.book.h2} onSubmit={(e) => { e.preventDefault(); book(sel, roomIdx); }}>
                     <label className="nh-field">{T.book.fBuilding}
                         <select className="nh-input" value={sel.code} onChange={(e) => pickBuilding(e.target.value)}>
                             {BUILDINGS.map((b) => <option key={b.code} value={b.code}>{b.name}</option>)}
@@ -263,7 +273,7 @@ export const HomeView: React.FC<HomeViewProps> = ({ hotels, onNavigateToDetails 
                         </select>
                     </label>
                     <button type="submit" className="nh-btn-navy">{T.book.book}</button>
-                    <p className="nh-form-note">{LIVE.bookNote[li]}</p>
+                    <p className="nh-form-note">{link ? <button type="button" className="nh-textlink" onClick={() => router.push(bookingPath(sel.code, roomIdx))}>{LIVE.noRoom[li]}</button> : LIVE.bookNote[li]}</p>
                 </form>
 
                 <div className="nh-price">
@@ -289,9 +299,9 @@ export const HomeView: React.FC<HomeViewProps> = ({ hotels, onNavigateToDetails 
                                 {sel.r.map((x, i) => (
                                     <tr key={i} className={i === roomIdx ? 'sel' : ''}>
                                         <td className="b">{roomLabel(x)}</td>
-                                        <td className="r">{money(x[3])}</td>
-                                        <td className="r">{money(x[4])}</td>
-                                        <td className="r"><button type="button" className="nh-btn-gold" onClick={() => book(sel)}>{T.book.book}</button></td>
+                                        <td className="r">{vnd(prices[sel.code][i][0], language)}</td>
+                                        <td className="r">{vnd(prices[sel.code][i][1], language)}</td>
+                                        <td className="r"><button type="button" className="nh-btn-gold" onClick={() => book(sel, i)}>{T.book.book}</button></td>
                                     </tr>
                                 ))}
                             </tbody>
@@ -302,7 +312,7 @@ export const HomeView: React.FC<HomeViewProps> = ({ hotels, onNavigateToDetails 
 
                 <ol className="nh-steps">
                     <li><div className="n">01</div><h3>{T.book.steps[0].title}</h3><p>{T.book.steps[0].text}</p></li>
-                    <li><div className="n">02</div><h3>{LIVE.step2Title[li]}</h3><p>{LIVE.step2Text[li]}</p></li>
+                    <li><div className="n">02</div><h3>{link ? T.book.h2 : LIVE.step2Title[li]}</h3><p>{link ? LIVE.step2TextLink[li] : LIVE.step2Text[li]}</p></li>
                     <li><div className="n">03</div><h3>{T.book.steps[2].title}</h3><p>{LIVE.step3Text[li]}</p></li>
                 </ol>
             </div>

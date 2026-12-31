@@ -3,7 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { Hotel } from '../../types/hotel';
 import { useLanguage } from '@/context/LanguageContext';
-import { BOOKING_DRAFT_KEY } from '@/lib/bookingDraftStorage';
+import { fromPrice, useBooking } from '@/lib/useBooking';
 
 interface DetailsViewProps {
     hotel: Hotel;
@@ -12,18 +12,11 @@ interface DetailsViewProps {
     onNavigateToDetails: (hotel: Hotel) => void;
 }
 
-function todayStr() {
-    return new Date().toISOString().split('T')[0];
-}
-
 export const DetailsView: React.FC<DetailsViewProps> = ({ hotel, onBack, onBook, onNavigateToDetails }) => {
-    const { t } = useLanguage();
+    const { t, language } = useLanguage();
+    const booking = useBooking();
     const [activeImg, setActiveImg] = useState(0);
     const [isFav, setIsFav] = useState(false);
-    const [checkIn, setCheckIn] = useState(todayStr);
-    const [checkOut, setCheckOut] = useState('');
-    const [guests, setGuests] = useState(1);
-    const maxGuests: number = Math.max(1, Number(hotel.specs?.guests) || 10);
 
     useEffect(() => { window.scrollTo(0, 0); }, [hotel]);
 
@@ -93,52 +86,11 @@ export const DetailsView: React.FC<DetailsViewProps> = ({ hotel, onBack, onBook,
 
                 <div className="details-right">
                     <div className="booking-sidebar">
-                        <div className="booking-price-big">{hotel.price}</div>
-                        <div className="booking-meta"><span>{t('details.service_fee_included')}</span></div>
-                        <div className="form-group" style={{ marginTop: '24px' }}>
-                            <label>{t('details.checkin')} - {t('details.checkout')}</label>
-                            <div className="form-row">
-                                <input
-                                    type="date"
-                                    min={todayStr()}
-                                    value={checkIn}
-                                    onChange={(e) => setCheckIn(e.target.value)}
-                                />
-                                <input
-                                    type="date"
-                                    min={checkIn || todayStr()}
-                                    value={checkOut}
-                                    onChange={(e) => setCheckOut(e.target.value)}
-                                    placeholder={t('details.checkout')}
-                                />
-                            </div>
-                        </div>
-                        <div className="form-group">
-                            <label>{t('details.guests')}</label>
-                            <select
-                                value={guests}
-                                onChange={(e) => setGuests(Number(e.target.value))}
-                            >
-                                {(() => {
-                                    const opts: number[] = [];
-                                    for (let i = 1; i <= maxGuests; i++) opts.push(i);
-                                    return opts.map((n) => (
-                                        <option key={n} value={n}>
-                                            {n === 1 ? t('details.guests_1') : n === 2 ? t('details.guests_2') : `${n} ${t('details.guests')}`}
-                                        </option>
-                                    ));
-                                })()}
-                            </select>
-                        </div>
+                        <div className="booking-price-big">{fromPrice(hotel, booking, language)}</div>
                         <button
                             className="btn-book"
-                            onClick={() => {
-                                try {
-                                    const draft = { slug: hotel.slug, checkIn, checkOut: checkOut || undefined, guests };
-                                    localStorage.setItem(BOOKING_DRAFT_KEY, JSON.stringify(draft));
-                                } catch (_) {}
-                                onBook(hotel);
-                            }}
+                            style={{ marginTop: '24px' }}
+                            onClick={() => onBook(hotel)}
                         >
                             <i className="fa-solid fa-wand-magic-sparkles"></i> {t('common.book_now')}
                         </button>

@@ -9,6 +9,7 @@ import { Hotel } from "../../../types/hotel";
 import { propertyToHotel } from "../../../lib/propertyToHotel";
 import { HotelCard } from "../../../components/HotelCard/HotelCard";
 import { useLanguage } from "@/context/LanguageContext";
+import { bookingPath, buildingOfHotel, useBooking } from "@/lib/useBooking";
 
 const RELATED_VISIBLE_DESKTOP = 3;
 const RELATED_SLIDE_MS = 4000;
@@ -18,6 +19,7 @@ export default function ApartmentDetailPage() {
   const params = useParams();
   const slug = useMemo(() => (params?.slug ? String(params.slug) : null), [params?.slug]);
   const { t } = useLanguage();
+  const { link } = useBooking();
   const [hotel, setHotel] = useState<Hotel | null>(null);
   const [relatedHotels, setRelatedHotels] = useState<Hotel[]>([]);
   const [relatedSlide, setRelatedSlide] = useState(0);
@@ -100,7 +102,10 @@ export default function ApartmentDetailPage() {
   const goHome = () => router.push("/");
   const goList = () => router.push("/apartment");
   const onBack = () => router.push("/apartment");
-  const onBook = (h: Hotel) => router.push(`/apartment/${h.slug}/checkout`);
+  const onBook = (h: Hotel) => {
+    if (link) window.open(link, "_blank", "noopener");
+    else router.push(bookingPath(buildingOfHotel(h)?.code));
+  };
   const onNavigateToDetails = (h: Hotel) => router.push(`/apartment/${h.slug}`);
 
   if (loading) {

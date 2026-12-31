@@ -70,7 +70,7 @@ export async function POST(request: NextRequest) {
       try {
         const question = typeof body.question === "string" && body.question.trim() ? body.question.trim().slice(0, 1000) : "Chào Nine, bên mình có căn 2 phòng ngủ ở Tây Hồ không, giá bao nhiêu?";
         const r = await askClaudeDetailed(cfg, [{ role: "user", content: question }]);
-        return NextResponse.json({ ok: !!r && !!r.text && r.stop !== "max_tokens", reply: r?.text || "", stop: r?.stop, blocks: r?.blocks, usage: r?.usage });
+        return NextResponse.json({ ok: !!r && !!r.text && r.stop !== "max_tokens", reply: r?.text || "", stop: r?.stop, blocks: r?.blocks, checks: r?.checks, usage: r?.usage });
       } catch (e) {
         return NextResponse.json({ ok: false, error: e instanceof Error ? e.message : "Lỗi" });
       }

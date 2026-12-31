@@ -241,3 +241,14 @@ footer.nh-footer { background: var(--nh-navy); border-top: 3px solid #EDBF4F; }
   .nh-journey, .nh-help { padding: 28px 22px; }
   .nh-stat .n { font-size: 36px; }
 }
+
+/* Trang gửi yêu cầu đặt phòng */
+.nh-book-page { padding-top: 120px; }
+.nh-book-page h1 { font-family: var(--nh-serif); font-size: clamp(30px, 5vw, 44px); line-height: 1.2; margin: 0 0 14px; color: var(--nh-ink); }
+.nh-book-form .wide { grid-column: 1 / -1; }
+.nh-book-form textarea.nh-input { height: auto; padding: 10px 12px; resize: vertical; }
+.nh-hp { position: absolute; left: -9999px; width: 1px; height: 1px; opacity: 0; }
+.nh-quote { grid-column: 1 / -1; margin: 4px; font-size: 15px; line-height: 1.6; color: var(--nh-ink); }
+.nh-form-error { grid-column: 1 / -1; margin: 4px; font-size: 15px; color: #B42318; }
+.nh-book-form button:disabled { opacity: 0.6; cursor: wait; }
+.nh-textlink { padding: 0; border: 0; background: none; font: inherit; font-weight: 600; color: var(--nh-goldink); text-decoration: underline; cursor: pointer; }

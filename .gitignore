@@ -45,3 +45,5 @@ next-env.d.ts
 /config/nine-chat.json
 /config/nine-chat-sessions.json
 /config/bluejay.json
+/config/price-sheet-cache.json
+/config/booking-requests.jsonl
