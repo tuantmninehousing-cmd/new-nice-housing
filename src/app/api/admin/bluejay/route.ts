@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { ADMIN_COOKIE_NAME, verifyAdminToken } from "@/lib/auth";
+import { autoMode, checkAll } from "@/lib/autoBooking";
+import { validRange } from "@/lib/availability";
 import { reloadPrices, sheetCsvUrl } from "@/lib/priceSheet";
 import { bluejayRequest, readBluejayConfig, testBluejay, trimForView, writeBluejayConfig } from "@/lib/bluejay";
 
@@ -17,7 +19,7 @@ async function publicState() {
   try {
     if (cfg.proxy_url) proxyHost = new URL(cfg.proxy_url).host;
   } catch { /* bỏ qua */ }
-  return { has_api_key: !!cfg.api_key, header_name: cfg.header_name || "", property_id: cfg.property_id || "", booking_url: cfg.booking_url || "", price_sheet_url: cfg.price_sheet_url || "", weak_secret: !process.env.JWT_SECRET, proxy_host: proxyHost };
+  return { has_api_key: !!cfg.api_key, header_name: cfg.header_name || "", property_id: cfg.property_id || "", booking_url: cfg.booking_url || "", price_sheet_url: cfg.price_sheet_url || "", auto_booking: autoMode(cfg), weak_secret: !process.env.JWT_SECRET, proxy_host: proxyHost };
 }
 
 const isDate = (v: unknown): v is string => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v);
@@ -27,7 +29,7 @@ export async function GET(request: NextRequest) {
   return NextResponse.json(await publicState());
 }
 
-// Các thao tác ở đây chỉ ĐỌC dữ liệu từ Bluejay (không tạo, sửa hay hủy đặt phòng).
+// Các thao tác ở đây chỉ ĐỌC dữ liệu từ Bluejay (không tạo, sửa hay hủy đặt phòng). Đơn chỉ được tạo ở /api/booking-request.
 export async function POST(request: NextRequest) {
   if (!isAdmin(request)) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   try {
@@ -56,6 +58,25 @@ export async function POST(request: NextRequest) {
     }
 
     const cfg = await readBluejayConfig();
+
+    // Công tắc tự tạo đơn. Bật rồi thì đơn khách đặt được tạo thật trên Bluejay.
+    if (action === "auto") {
+      const mode = body.mode;
+      if (mode !== "on" && mode !== "test" && mode !== "off") return NextResponse.json({ ok: false, error: "Chế độ không hợp lệ" });
+      if (mode !== "off") {
+        if (!cfg.api_key || !cfg.property_id || !cfg.base_url) return NextResponse.json({ ok: false, error: "Cần lưu khóa API, mã cơ sở và bấm Kiểm tra kết nối thành công trước" });
+        if (!process.env.JWT_SECRET) return NextResponse.json({ ok: false, error: "Trang quản trị chưa được khóa chặt, cần chạy lệnh cập nhật web mới trước" });
+      }
+      await writeBluejayConfig({ auto_booking: mode });
+      return NextResponse.json({ ok: true, state: await publicState() });
+    }
+
+    if (action === "auto_check") {
+      const bad = validRange(body.from, body.to);
+      if (bad) return NextResponse.json({ ok: false, error: bad });
+      const r = await checkAll(body.from, body.to, Math.min(8, Math.max(1, Number(body.adult) || 2)));
+      return NextResponse.json({ ok: r.ready > 0, error: r.ready ? "" : "chưa có hạng phòng nào web tự tạo đơn được", data: r.lines });
+    }
 
     if (action === "test") {
       const r = await testBluejay(cfg);

@@ -15,6 +15,37 @@ const TX = {
         '日程とご連絡先をご入力ください。スタッフがすぐに受け取り、空室を確認してご連絡します。',
         '날짜와 연락처를 입력해 주세요. 프런트에서 바로 받아 빈 객실을 확인한 뒤 연락드립니다.',
     ],
+    titleAuto: ['Đặt phòng trực tiếp', 'Book directly', '直接予約', '바로 예약'],
+    leadAuto: [
+        'Điền ngày ở và cách liên hệ. Còn phòng thì đơn đặt phòng của bạn được tạo ngay, chưa cần trả tiền. Lễ tân Nine Housing sẽ liên hệ với bạn để xác nhận.',
+        'Tell us your dates and how to reach you. If a room is available, your booking is created right away, with no payment yet. Our front desk will contact you to confirm.',
+        '日程とご連絡先をご入力ください。空室があればすぐに予約が作成されます。この時点でのお支払いは不要です。スタッフより確認のご連絡をいたします。',
+        '날짜와 연락처를 입력해 주세요. 빈 객실이 있으면 바로 예약이 생성되며, 지금 결제하지 않으셔도 됩니다. 프런트에서 확인 연락을 드립니다.',
+    ],
+    testMode: ['Chế độ thử: bạn đang đăng nhập quản trị. Đơn gửi từ đây được tạo thật trên Bluejay và ghi là ĐƠN THỬ.', 'Test mode: a real booking marked as a test will be created.', 'テストモード', '테스트 모드'],
+    emailReq: ['EMAIL', 'EMAIL', 'メール', '이메일'],
+    sendAuto: ['Đặt phòng', 'Book now', '予約する', '예약하기'],
+    booked: ['Đơn đặt phòng của bạn đã được tạo', 'Your booking has been created', 'ご予約を承りました', '예약이 생성되었습니다'],
+    bookedText: [
+        'Bạn chưa phải trả tiền. Lễ tân Nine Housing sẽ liên hệ với bạn để xác nhận đơn và tổng tiền gồm thuế, phí.',
+        'Nothing has been charged. Our front desk will contact you to confirm the booking and the total including taxes and fees.',
+        'まだお支払いは発生していません。スタッフより、ご予約と税・手数料込みの合計金額の確認のご連絡をいたします。',
+        '아직 결제된 금액은 없습니다. 프런트에서 예약과 세금·수수료를 포함한 총액을 확인해 연락드립니다.',
+    ],
+    bookedCode: ['Mã đặt phòng', 'Booking code', '予約番号', '예약 번호'],
+    callUs: [
+        'Tin báo tới lễ tân đang bị chậm. Bạn gọi hotline và đọc mã trên để được xác nhận ngay, không cần gửi lại.',
+        'Our front desk may not have been notified yet. Please call us and give the code above. There is no need to submit again.',
+        'スタッフへの通知が遅れている可能性があります。上記の番号をお電話でお伝えください。再送信は不要です。',
+        '프런트 알림이 지연될 수 있습니다. 전화로 위 번호를 알려 주세요. 다시 보내실 필요는 없습니다.',
+    ],
+    noEmail: ['Bạn điền email đúng để Nine Housing tạo đơn đặt phòng nhé.', 'Please enter a valid email so we can create your booking.', '予約の作成に必要なため、正しいメールアドレスをご入力ください。', '예약 생성을 위해 올바른 이메일을 입력해 주세요.'],
+    noReply: [
+        'Web chưa nhận được phản hồi, nên chưa rõ đơn đã tới lễ tân chưa. Bạn gọi hotline để kiểm tra trước khi gửi lại nhé.',
+        'We did not get a response, so we cannot tell whether your request arrived. Please call us to check before submitting again.',
+        '応答がなく、送信が完了したか確認できません。再送信の前にお電話でご確認ください。',
+        '응답을 받지 못해 전달 여부를 알 수 없습니다. 다시 보내기 전에 전화로 확인해 주세요.',
+    ],
     name: ['HỌ VÀ TÊN', 'FULL NAME', 'お名前', '성함'],
     phone: ['ĐIỆN THOẠI / ZALO / WHATSAPP', 'PHONE / WHATSAPP / ZALO', '電話番号 / WhatsApp', '전화 / WhatsApp'],
     email: ['EMAIL (KHÔNG BẮT BUỘC)', 'EMAIL (OPTIONAL)', 'メール（任意）', '이메일 (선택)'],
@@ -53,7 +84,7 @@ export const BookingView: React.FC<Props> = ({ code, room }) => {
     const { language } = useLanguage();
     const li = Math.max(0, LANGS.findIndex((l) => l[0] === language));
     const T = HOME_TEXT[language].book;
-    const { prices } = useBooking();
+    const { prices, auto } = useBooking();
     const start = BUILDINGS.find((b) => b.code === code) || BUILDINGS[0];
 
     const [building, setBuilding] = useState(start.code);
@@ -64,7 +95,7 @@ export const BookingView: React.FC<Props> = ({ code, room }) => {
     const [form, setForm] = useState({ name: '', phone: '', email: '', note: '', website: '' });
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState('');
-    const [doneCode, setDoneCode] = useState('');
+    const [done, setDone] = useState<{ code: string; booked: boolean; notified: boolean } | null>(null);
     const [open, setOpen] = useState<{ key: string; free: boolean } | null>(null);
 
     const b = BUILDINGS.find((x) => x.code === building) || BUILDINGS[0];
@@ -110,13 +141,13 @@ export const BookingView: React.FC<Props> = ({ code, room }) => {
             const res = await fetch('/api/booking-request', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ building: b.code, room: idx, from, to, guests, lang: language, ...form }),
+                body: JSON.stringify({ building: b.code, room: idx, from, to, guests, lang: language, quoted: quote?.total || 0, ...form }),
             });
-            const d = await res.json().catch(() => ({}));
-            if (res.ok && d.ok) { setDoneCode(d.code); window.scrollTo({ top: 0 }); return; }
-            setError(d.error === 'dates' ? TX.dates[li] : d.error === 'contact' ? TX.contact[li] : d.error === 'limited' ? TX.limited[li] : TX.failed[li]);
+            const d = await res.json().catch(() => ({ error: 'noReply' }));
+            if (res.ok && d.ok) { setDone({ code: d.code, booked: !!d.booked, notified: d.notified !== false }); window.scrollTo({ top: 0 }); return; }
+            setError(d.error === 'dates' ? TX.dates[li] : d.error === 'contact' ? TX.contact[li] : d.error === 'email' ? TX.noEmail[li] : d.error === 'limited' ? TX.limited[li] : d.error === 'noReply' ? TX.noReply[li] : TX.failed[li]);
         } catch {
-            setError(TX.failed[li]);
+            setError(TX.noReply[li]);
         } finally {
             setBusy(false);
         }
@@ -125,12 +156,13 @@ export const BookingView: React.FC<Props> = ({ code, room }) => {
     const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setForm((f) => ({ ...f, [k]: e.target.value }));
     const call = <a href={HOTLINE_TEL}><b>{HOTLINE}</b></a>;
 
-    if (doneCode) {
+    if (done) {
         return (
             <div className="nh-home nh-wrap nh-pad nh-book-page" role="status">
-                <h1>{TX.done[li]}</h1>
-                <p className="nh-lead">{TX.doneText[li]}</p>
-                <p className="nh-lead">{TX.code[li]}: <b>{doneCode}</b></p>
+                <h1>{done.booked ? TX.booked[li] : TX.done[li]}</h1>
+                <p className="nh-lead">{done.booked ? TX.bookedText[li] : TX.doneText[li]}</p>
+                <p className="nh-lead">{done.booked ? TX.bookedCode[li] : TX.code[li]}: <b>{done.code}</b></p>
+                {!done.notified && <p className="nh-form-error">{TX.callUs[li]}</p>}
                 <p className="nh-lead">{TX.urgent[li]} {call}</p>
             </div>
         );
@@ -139,8 +171,9 @@ export const BookingView: React.FC<Props> = ({ code, room }) => {
     return (
         <div className="nh-home nh-wrap nh-pad nh-book-page">
             <p className="nh-eyebrow">{T.eyebrow}</p>
-            <h1>{TX.title[li]}</h1>
-            <p className="nh-lead" style={{ maxWidth: '720px', marginBottom: '28px' }}>{TX.lead[li]}</p>
+            <h1>{auto ? TX.titleAuto[li] : TX.title[li]}</h1>
+            <p className="nh-lead" style={{ maxWidth: '720px', marginBottom: '28px' }}>{auto ? TX.leadAuto[li] : TX.lead[li]}</p>
+            {auto === 'test' && <p className="nh-form-error">{TX.testMode[li]}</p>}
             <form className="nh-book-form" onSubmit={submit}>
                 <label className="nh-field">{T.fBuilding}
                     <select className="nh-input" value={b.code} onChange={(e) => { setBuilding(e.target.value); setIdx(0); }}>
@@ -169,8 +202,8 @@ export const BookingView: React.FC<Props> = ({ code, room }) => {
                 <label className="nh-field">{TX.phone[li]}
                     <input className="nh-input" type="tel" required maxLength={40} autoComplete="tel" value={form.phone} onChange={set('phone')} />
                 </label>
-                <label className="nh-field">{TX.email[li]}
-                    <input className="nh-input" type="email" maxLength={120} autoComplete="email" value={form.email} onChange={set('email')} />
+                <label className="nh-field">{auto ? TX.emailReq[li] : TX.email[li]}
+                    <input className="nh-input" type="email" required={!!auto} maxLength={120} autoComplete="email" value={form.email} onChange={set('email')} />
                 </label>
                 <label className="nh-field wide">{TX.note[li]}
                     <textarea className="nh-input" rows={3} maxLength={600} value={form.note} onChange={set('note')} />
@@ -183,7 +216,7 @@ export const BookingView: React.FC<Props> = ({ code, room }) => {
                     </p>
                 )}
                 {error && <p className="nh-form-error" role="alert">{error} {call}</p>}
-                <button type="submit" className="nh-btn-navy" disabled={busy}>{busy ? TX.sending[li] : TX.send[li]}</button>
+                <button type="submit" className="nh-btn-navy" disabled={busy}>{busy ? TX.sending[li] : auto ? TX.sendAuto[li] : TX.send[li]}</button>
             </form>
         </div>
     );

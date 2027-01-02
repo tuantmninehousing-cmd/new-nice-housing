@@ -4,6 +4,7 @@ import fs from "fs/promises";
 import { createHmac, randomBytes } from "crypto";
 import path from "path";
 import { AM, BUILDINGS, DIST, TY } from "@/data/nine";
+import { autoMode } from "@/lib/autoBooking";
 import { searchRooms } from "@/lib/availability";
 import { readBluejayConfig } from "@/lib/bluejay";
 import { getPrices, PriceList } from "@/lib/priceSheet";
@@ -176,7 +177,7 @@ export async function askClaudeDetailed(cfg: NineChatConfig, messages: ChatMessa
   if (!cfg.anthropic_key) return null;
   const [prices, bluejay] = await Promise.all([getPrices(), readBluejayConfig()]);
   const canCheck = !!bluejay.api_key && !!bluejay.property_id;
-  const system = buildSystemPrompt({ extraNotes: cfg.extra_notes, prices, canCheck, bookingUrl: bluejay.booking_url });
+  const system = buildSystemPrompt({ extraNotes: cfg.extra_notes, prices, canCheck, bookingUrl: autoMode(bluejay) === "on" ? "" : bluejay.booking_url });
   const tools = canCheck ? [ROOM_TOOL] : [];
   const history: ApiMessage[] = messages.map((m) => ({ role: m.role, content: m.content }));
   const checks: string[] = [];

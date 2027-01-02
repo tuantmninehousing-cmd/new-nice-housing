@@ -18,6 +18,7 @@ export interface BluejayConfig {
   property_id?: string;
   base_url?: string;
   booking_url?: string; // link đặt phòng Bluejay cho khách; có link thì nút Đặt phòng trên web mở link này
+  auto_booking?: string; // "on" | "test" | "off": web tự tạo đơn trên Bluejay, xem src/lib/autoBooking.ts
   price_sheet_url?: string; // link Google Sheet báo giá ngắn hạn, để web và Nine lấy giá
   proxy_url?: string; // ví dụ http://user:pass@144.79.12.110:8080 – dùng khi Bluejay chỉ cho phép địa chỉ IP của proxy
 }

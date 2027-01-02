@@ -2,7 +2,18 @@
 import { BluejayConfig, bluejayRequest, readBluejayConfig } from "@/lib/bluejay";
 import { buildingOf, getPrices, Kind, kindOf, matchRows, PriceRow, quoteRow } from "@/lib/priceSheet";
 
+export interface RoomRate {
+  id: number; // gói giá trên Bluejay
+  title: string;
+  total: number; // giá Bluejay đang bán cho cả kỳ, chỉ để đối chiếu
+  maxGuests: number; // 0 = không rõ
+  arrival: string;
+  departure: string;
+  meals: { breakfast: boolean; lunch: boolean; dinner: boolean };
+}
 export interface RoomOption {
+  id: number; // mã loại phòng trên Bluejay
+  rates: RoomRate[];
   building: string;
   title: string;
   kind: Kind | "";
@@ -47,6 +58,25 @@ export function findRoomTypes(json: unknown, depth = 0): Record<string, unknown>
   return null;
 }
 
+const hour = (v: unknown, fallback: string) => (typeof v === "string" && /^\d{2}:\d{2}/.test(v) ? v.slice(0, 5) : fallback);
+
+function toRates(raw: unknown): RoomRate[] {
+  return (Array.isArray(raw) ? (raw as Record<string, unknown>[]) : [])
+    .filter((r) => r && Number(r.rateplan_id) > 0)
+    .map((r) => {
+      const m = (r.mealplan || {}) as Record<string, unknown>;
+      return {
+        id: Number(r.rateplan_id),
+        title: String(r.title || ""),
+        total: Number(r.total) || 0,
+        maxGuests: Number(r.inclu_adult) || Number(r.inclu_max) || 0, // thêm người lớn thì có phụ thu, để lễ tân báo
+        arrival: hour(r.arrival, hour(r.check_in, "14:00")),
+        departure: hour(r.departure, hour(r.check_out, "12:00")),
+        meals: { breakfast: m.breakfast === true, lunch: m.lunch === true, dinner: m.dinner === true },
+      };
+    });
+}
+
 export function toOption(raw: Record<string, unknown>, rows: PriceRow[], from: string, to: string): RoomOption | null {
   const title = String(raw.title || "");
   const building = buildingOf(title);
@@ -57,6 +87,7 @@ export function toOption(raw: Record<string, unknown>, rows: PriceRow[], from: s
   const matched = kind || rooms.length ? matchRows(rows, building, kind, rooms) : [];
   const quotes = matched.map((r) => quoteRow(r, from, to)).sort((a, b) => a.total - b.total);
   return {
+    id: Number(raw.id) || 0, rates: toRates(raw.rates),
     building, title, kind, rooms,
     maxGuests: Number(raw.occ_max) || 0,
     available: Math.max(0, Number(raw.available) || 0),
@@ -86,7 +117,10 @@ async function fetchRoomTypes(cfg: BluejayConfig, query: Record<string, string |
   return Array.from(all.values());
 }
 
-export async function searchRooms(from: string, to: string, adults: number): Promise<Availability> {
+/** Sau khi tạo đơn: số phòng trống đã đổi, đọc lại từ đầu. */
+export const clearAvailability = () => cache.clear();
+
+export async function searchRooms(from: string, to: string, adults: number, fresh = false): Promise<Availability> {
   const prices = await getPrices();
   const fail = (error: string): Availability => ({ ok: false, error, options: [], priceSource: prices.source });
   const bad = validRange(from, to);
@@ -95,7 +129,7 @@ export async function searchRooms(from: string, to: string, adults: number): Pro
   if (!cfg.api_key || !cfg.property_id) return fail("Web chưa nối Bluejay");
   const key = `${from}|${to}|${adults}`;
   const hit = cache.get(key);
-  if (hit && Date.now() - hit.at < 60000) return hit.value;
+  if (!fresh && hit && Date.now() - hit.at < 60000) return hit.value;
   const list = await fetchRoomTypes(cfg, { property: cfg.property_id, from, to, adult: adults, child: 0, lang: "vi-VN" });
   if (!list) return fail("Chưa xem được lịch Bluejay lúc này");
   const value: Availability = {

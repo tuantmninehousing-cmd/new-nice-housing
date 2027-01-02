@@ -47,3 +47,4 @@ next-env.d.ts
 /config/bluejay.json
 /config/price-sheet-cache.json
 /config/booking-requests.jsonl
+/config/auto-bookings.json

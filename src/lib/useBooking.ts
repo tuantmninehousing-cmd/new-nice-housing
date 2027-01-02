@@ -3,10 +3,10 @@
 import { useEffect, useState } from "react";
 import { BUILDINGS, Building } from "@/data/nine";
 
-/** link: trang đặt phòng Bluejay (nếu đã cài); prices: giá theo Sheet, đồng/đêm [ngày thường, thứ 6 và thứ 7]. */
-export interface BookingInfo { link: string; prices: Record<string, [number, number][]> }
+/** link: trang đặt phòng Bluejay (nếu đã cài); auto: web tự tạo đơn trên Bluejay; prices: giá theo Sheet, đồng/đêm [ngày thường, thứ 6 và thứ 7]. */
+export interface BookingInfo { link: string; auto: "" | "test" | "on"; prices: Record<string, [number, number][]> }
 
-const initial: BookingInfo = { link: "", prices: Object.fromEntries(BUILDINGS.map((b) => [b.code, b.r.map((x) => [x[3] * 1000, x[4] * 1000] as [number, number])])) };
+const initial: BookingInfo = { link: "", auto: "", prices: Object.fromEntries(BUILDINGS.map((b) => [b.code, b.r.map((x) => [x[3] * 1000, x[4] * 1000] as [number, number])])) };
 let loading: Promise<BookingInfo> | null = null;
 
 export function useBooking(): BookingInfo {
@@ -16,7 +16,7 @@ export function useBooking(): BookingInfo {
     if (!loading) {
       loading = fetch("/api/public/booking")
         .then((r) => (r.ok ? r.json() : null))
-        .then((d) => (d && d.prices ? { link: String(d.link || ""), prices: { ...initial.prices, ...d.prices } } : Promise.reject(new Error("no data"))));
+        .then((d) => (d && d.prices ? { link: String(d.link || ""), auto: d.auto === "on" || d.auto === "test" ? d.auto : "", prices: { ...initial.prices, ...d.prices } } : Promise.reject(new Error("no data"))));
       loading.catch(() => { loading = null; });
     }
     loading.then((d) => { if (alive) setInfo(d); }).catch(() => { });

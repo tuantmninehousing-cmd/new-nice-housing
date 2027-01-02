@@ -48,13 +48,15 @@ Quy tắc nội dung anh Tuấn đã chốt:
 ======================================================================
 Claude không được phép tự nhập mật khẩu, nên bước này anh Tuấn làm trên máy chủ PC ở văn phòng:
 1) Mở Windows PowerShell.
-2) Dán nguyên dòng dưới đây rồi Enter (hoặc nhấn mũi tên lên ↑ nếu đã từng chạy):
+2) Dán dòng này rồi Enter: ssh root@103.75.184.88 -p 24700
+   Khi hiện "password:" thì dán mật khẩu (chuột phải) rồi Enter. Màn hình không hiện ký tự là bình thường.
+3) Khi thấy "root@cloud:~#" thì dán nguyên dòng dưới đây rồi Enter:
 
-ssh root@103.75.184.88 -p 24700 "set -o pipefail; cd /root/new-nice-housing && git fetch origin nine-redesign && rm -rf .next-truoc-nine && cp -a .next .next-truoc-nine && git checkout -B nine-redesign FETCH_HEAD && if npm run build 2>&1 | tail -30; then pm2 restart ninehousing && sleep 6 && echo ==CAP NHAT XONG== && curl -s -o /dev/null -w 'Ma tra ve: %{http_code}' http://127.0.0.1:3030/ ; else echo ==LOI - DA QUAY LAI BAN CU== ; git checkout develop ; rm -rf .next ; mv .next-truoc-nine .next ; pm2 restart ninehousing ; fi"
+(set -o pipefail; cd /root/new-nice-housing && git fetch origin nine-redesign && git tag -f truoc-cap-nhat && rm -rf .next-truoc-cap-nhat && cp -a .next .next-truoc-cap-nhat && git checkout -B nine-redesign FETCH_HEAD && { grep -qsE '^JWT_SECRET=..*' .env .env.local .env.production || { printf '\nJWT_SECRET=' >> .env && openssl rand -hex 32 >> .env ; } ; } && if npm run build 2>&1 | tail -30 && pm2 restart ninehousing && sleep 8 && curl -sf -o /dev/null http://127.0.0.1:3030/ && curl -sf -o /dev/null http://127.0.0.1:3030/dat-phong ; then echo ==CAP NHAT XONG== ; else echo ==LOI - DANG QUAY LAI BAN CU== ; git checkout truoc-cap-nhat ; rm -rf .next ; mv .next-truoc-cap-nhat .next ; pm2 restart ninehousing ; fi)
 
-3) Khi hiện "root@103.75.184.88's password:" thì dán mật khẩu (chuột phải) rồi Enter. Màn hình không hiện ký tự là bình thường.
-4) Chờ 2–4 phút. Thấy "==CAP NHAT XONG==" và "Ma tra ve: 200" là xong. Mở web, nhấn Ctrl+F5.
-Lệnh này tự sao lưu bản đang chạy; nếu dựng lỗi thì tự quay về bản cũ và in "==LOI - DA QUAY LAI BAN CU==".
+4) Chờ 2–4 phút. Thấy "==CAP NHAT XONG==" là xong. Mở web, nhấn Ctrl+F5.
+Lệnh cũng tự đặt JWT_SECRET ngẫu nhiên trong .env nếu chưa có (lần đầu phải đăng nhập quản trị lại).
+Lệnh này tự sao lưu bản đang chạy; nếu dựng lỗi thì tự quay về bản cũ và in "==LOI - DANG QUAY LAI BAN CU==".
 Lưu ý: dán từng dòng một trong PowerShell; nếu điều khiển từ xa (UltraViewer) thì phải copy mật khẩu ngay trên máy chủ PC.
 
 ======================================================================
@@ -76,6 +78,7 @@ Giao diện
 - src/app/api/booking-request/route.ts  – nhận yêu cầu, lưu và báo nhóm Telegram.
 - src/app/api/public/booking/route.ts   – giá, link đặt phòng, tình trạng phòng cho trang khách xem.
 - src/lib/priceSheet.ts                 – đọc Sheet báo giá. src/lib/availability.ts – ghép phòng trống Bluejay với giá Sheet.
+- src/lib/autoBooking.ts                – web tự tạo đơn trên Bluejay (mặc định tắt): chọn loại phòng, gói giá, gửi đơn, chặn trùng, giới hạn.
 - src/lib/bluejay.ts                    – gọi API Bluejay. src/app/admin/bluejay/page.tsx – trang cài đặt.
 Chat Nine
 - src/components/Nine/ChatNine.tsx      – khung chat của khách (hỏi tin lễ tân mỗi 4 giây, trong 30 phút).
@@ -95,8 +98,16 @@ Chat Nine
 - Trang quản trị → mục Bluejay có 4 ô: khóa API, mã cơ sở, link Sheet báo giá, link đặt phòng Bluejay.
 - Đã có link đặt phòng Bluejay: nút "Đặt phòng" mở thẳng trang Bluejay.
 - Chưa có link: nút mở trang /dat-phong. Khách điền ngày ở + liên hệ → web báo ngay vào nhóm Telegram NineHousing CSKH
-  ("🛎 YÊU CẦU ĐẶT PHÒNG TỪ WEB") → lễ tân xác nhận và tạo đơn trên Bluejay. Web KHÔNG tự tạo đơn trên Bluejay.
+  ("🛎 YÊU CẦU ĐẶT PHÒNG TỪ WEB") → lễ tân xác nhận và tạo đơn trên Bluejay. Web không tự tạo đơn, trừ khi bật công tắc dưới đây.
   Không báo được vào nhóm thì web nói thật với khách và mời gọi hotline. Bản lưu: config/booking-requests.jsonl trên máy chủ.
+- Web tự tạo đơn trên Bluejay: trang quản trị → Bluejay → mục 3, có 3 nấc. MẶC ĐỊNH TẮT.
+    Tắt: như trên.  Thử: chỉ trình duyệt đang đăng nhập quản trị đặt ở /dat-phong thì mới tạo đơn, ghi ĐƠN THỬ (đơn thật trên Bluejay, thử xong phải hủy).
+    Bật cho khách: khách đặt → web xem phòng trống → tạo đơn (giá theo Sheet, chưa gồm thuế phí, chưa cọc) → nhóm CSKH nhận tin kèm mã đơn Bluejay.
+  Trước khi bật: bấm "Kiểm tra kết nối", rồi "Hạng nào tự tạo đơn được" (chỉ đọc) để biết hạng nào dùng được và vì sao hạng khác chưa.
+  Chỉ gửi lệnh tạo đơn MỘT lần. Không rõ Bluejay đã nhận chưa thì tin trong nhóm ghi "CẦN KIỂM TRA", lễ tân tìm mã W… trên Bluejay trước khi tạo.
+  Không tự tạo khi: hết phòng, loại phòng chưa có gói giá nguồn BE, giá không khớp Sheet, quá số khách, quá 14 đêm, đặt trước quá 120 ngày,
+  một khách quá 2 đơn/24 giờ, cả web quá 20 đơn/24 giờ (sửa ở LIMITS trong autoBooking.ts). Những đơn đó vẫn báo nhóm như khi tắt.
+  Sổ chặn trùng: config/auto-bookings.json (không lưu số điện thoại hay email đọc được).
 - Giá trên web lấy từ Sheet báo giá, đọc lại mỗi 10 phút. Không đọc được thì dùng bản đọc gần nhất, rồi mới tới bảng trong nine.ts.
 - Các API đơn hàng, tài khoản, doanh thu và mọi lệnh thêm/sửa/xóa chỉ chạy khi đã đăng nhập quản trị (src/middleware.ts).
 Khuyến mãi
@@ -159,8 +170,8 @@ Nếu chỉ mất mã trên máy chủ: làm lại bước 2, 4 rồi chạy l�
 ======================================================================
 9. VIỆC CÒN LẠI / ĐIỂM CẦN BIẾT
 ======================================================================
-- Chưa nối Bluejay Booking Engine (phòng trống, giá theo ngày, tạo đơn thật). Cần khóa Bluejay để trên máy chủ
-  và Bluejay cho phép địa chỉ IP của máy chủ.
+- Bluejay: mã đã viết xong (xem phòng trống, tạo đơn) nhưng CHƯA thử với Bluejay thật. Cần khóa API và Bluejay cho phép địa chỉ IP
+  của máy chủ, rồi thử một đơn ở nấc Thử: xem Bluejay giữ đúng giá gửi lên hay tự cộng thuế phí.
 - 3 tòa chưa có trong trang quản trị: 22 Kim Mã, 92 Đào Tấn, 60 Linh Lang. A10 Kim Mã và 16 Linh Lang chưa có ảnh
   trong trang quản trị (đang dùng ảnh tạm).
 - Ảnh đầu trang còn nhỏ; mục Hành trình phát triển chưa có năm cụ thể.
