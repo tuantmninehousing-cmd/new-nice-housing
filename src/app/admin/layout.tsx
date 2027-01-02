@@ -16,6 +16,7 @@ import {
   Bell,
   Home,
   MessageCircle,
+  LogOut,
 } from "lucide-react";
 import "./admin.css";
 
@@ -122,6 +123,19 @@ function Sidebar() {
           <p className="admin-user-name truncate">Quản trị viên</p>
           <p className="admin-user-sub truncate">NineHousing Admin</p>
         </div>
+        <button
+          type="button"
+          title="Đăng xuất"
+          aria-label="Đăng xuất"
+          className="p-2 rounded-lg text-slate-400 hover:text-white transition-colors"
+          onClick={async () => {
+            const res = await fetch("/api/auth/logout", { method: "POST" }).catch(() => null);
+            if (res?.ok) window.location.href = "/admin/login";
+            else window.alert("Chưa đăng xuất được, thử lại sau ít phút.");
+          }}
+        >
+          <LogOut size={16} />
+        </button>
       </div>
     </aside>
   );
