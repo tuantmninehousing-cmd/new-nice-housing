@@ -125,10 +125,22 @@ export async function bluejayRequest(
     try {
       json = JSON.parse(r.text);
     } catch { /* không phải JSON (ví dụ trang chặn của Cloudflare) */ }
-    return { status: r.status, ok: r.status >= 200 && r.status < 300, json, text: r.text.slice(0, 4000) };
+    const failed = bluejayErrorOf(json);
+    return { status: r.status, ok: r.status >= 200 && r.status < 300 && !failed, json, text: r.text.slice(0, 4000), ...(failed ? { error: failed } : {}) };
   } catch (e) {
     return { status: 0, ok: false, json: null, text: "", error: e instanceof Error ? e.message : "Lỗi mạng" };
   }
+}
+
+/** Lỗi Bluejay trả trong JSON: { errors: [{ code, message, detail }] } hoặc { error: { code, message } }. */
+export function bluejayErrorOf(json: unknown): string {
+  if (!json || typeof json !== "object") return "";
+  const j = json as { errors?: unknown; error?: unknown };
+  const e = (Array.isArray(j.errors) ? j.errors[0] : j.errors) || j.error;
+  if (!e) return "";
+  if (typeof e !== "object") return String(e);
+  const { code, message, detail } = e as Record<string, unknown>;
+  return String(detail || message || code || "Bluejay báo lỗi");
 }
 
 /** Thử kết nối: tìm địa chỉ và tên header đúng, lưu lại nếu thành công. */
@@ -139,7 +151,7 @@ export async function testBluejay(cfg: BluejayConfig) {
     for (const headerName of first(cfg.header_name, HEADER_NAMES)) {
       const r = await bluejayRequest(cfg, "/properties", { baseUrl, headerName, query: { limit: 50 } });
       const blocked = !r.json && /cloudflare|access denied|forbidden|blocked/i.test(r.text);
-      const note = r.error || (blocked ? "Bị chặn trước khi tới Bluejay (thường do địa chỉ IP chưa được cho phép)" : r.ok && r.json ? "Thành công" : r.text.replace(/\s+/g, " ").slice(0, 200));
+      const note = (r.status === 401 ? "Bluejay không nhận khóa này. " : "") + (r.error || (blocked ? "Bị chặn trước khi tới Bluejay (thường do địa chỉ IP chưa được cho phép)" : r.ok && r.json ? "Thành công" : r.text.replace(/\s+/g, " ").slice(0, 200)));
       tried.push({ base: baseUrl, header: headerName, status: r.status, note });
       if (r.ok && r.json) {
         await writeBluejayConfig({ base_url: baseUrl, header_name: headerName });

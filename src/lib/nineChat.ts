@@ -85,9 +85,9 @@ export async function runRoomTool(input: Record<string, unknown>): Promise<{ tex
   if (!list.length) return { ok: true, text: "Bluejay không trả về hạng phòng nào phù hợp số khách và tòa này. Lễ tân cần kiểm tra thêm." };
   const lines = list.map((x) => {
     const price = x.total === null || x.totalMax === null ? "Sheet chưa có giá khớp, lễ tân báo giá" : x.total === x.totalMax ? `tổng ${money(x.total)}` : `tổng từ ${money(x.total)} đến ${money(x.totalMax)} tùy căn`;
-    return `- [${x.building}] ${x.title}: ${x.available > 0 ? `còn ${x.available} căn đang mở bán` : "không mở bán trực tuyến, lễ tân kiểm tra thêm"}; ${price}`;
+    return `- [${x.building}] ${x.title}${x.maxGuests ? `, tối đa ${x.maxGuests} khách` : ""}: ${x.available > 0 ? `còn ${x.available} căn đang mở bán` : "không mở bán trực tuyến, lễ tân kiểm tra thêm"}; ${price}`;
   });
-  return { ok: true, text: `Từ ${input.from} đến ${input.to}. Tổng tiền là tiền phòng cả kỳ, chưa gồm thuế và phí.\n${lines.join("\n")}` };
+  return { ok: true, text: `Từ ${input.from} đến ${input.to}. Tổng tiền là tiền phòng cả kỳ, chưa gồm thuế và phí.\n${lines.join("\n")}\nHạng phòng có trong bảng giá mà không có ở danh sách trên: Bluejay không mở bán trực tuyến, lễ tân kiểm tra thêm, đừng nói là hết phòng.` };
 }
 
 interface PromptOptions { extraNotes?: string; prices: PriceList; canCheck: boolean; bookingUrl?: string }

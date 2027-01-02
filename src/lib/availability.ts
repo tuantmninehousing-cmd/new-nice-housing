@@ -1,5 +1,5 @@
 // Phòng trống theo Bluejay (chỉ đọc) ghép với giá trong Sheet của Nine Housing. Không dùng giá gói trên Bluejay.
-import { bluejayRequest, readBluejayConfig } from "@/lib/bluejay";
+import { BluejayConfig, bluejayRequest, readBluejayConfig } from "@/lib/bluejay";
 import { buildingOf, getPrices, Kind, kindOf, matchRows, PriceRow, quoteRow } from "@/lib/priceSheet";
 
 export interface RoomOption {
@@ -7,6 +7,7 @@ export interface RoomOption {
   title: string;
   kind: Kind | "";
   rooms: number[];
+  maxGuests: number; // số khách tối đa theo Bluejay, 0 = không rõ
   available: number; // số căn Bluejay đang mở bán trực tuyến cho cả kỳ ở
   total: number | null; // tổng tiền phòng theo Sheet, chưa gồm thuế và phí; null = Sheet không có dòng khớp
   totalMax: number | null; // khác total khi loại phòng gộp nhiều mức giá
@@ -32,9 +33,11 @@ export function validRange(from: unknown, to: unknown): string {
   return "";
 }
 
-/** Bluejay có thể bọc danh sách trong data / attributes: tìm mảng loại phòng ở bất kỳ tầng nào. */
+/** Danh sách nằm ở (data.)attributes. Bluejay chỉ trả loại phòng còn trống, nên danh sách rỗng là câu trả lời hợp lệ. Bluejay có thể bọc danh sách trong data / attributes: tìm mảng loại phòng ở bất kỳ tầng nào. */
 export function findRoomTypes(json: unknown, depth = 0): Record<string, unknown>[] | null {
   if (depth > 6 || !json || typeof json !== "object") return null;
+  const attrs = (json as { attributes?: unknown }).attributes;
+  if (Array.isArray(attrs) && !attrs.length) return [];
   if (Array.isArray(json)) {
     if (json.length && json.every((x) => x && typeof x === "object" && "title" in x && "available" in x)) return json as Record<string, unknown>[];
     for (const x of json) { const r = findRoomTypes(x, depth + 1); if (r) return r; }
@@ -55,11 +58,32 @@ export function toOption(raw: Record<string, unknown>, rows: PriceRow[], from: s
   const quotes = matched.map((r) => quoteRow(r, from, to)).sort((a, b) => a.total - b.total);
   return {
     building, title, kind, rooms,
+    maxGuests: Number(raw.occ_max) || 0,
     available: Math.max(0, Number(raw.available) || 0),
     total: quotes.length ? quotes[0].total : null,
     totalMax: quotes.length ? quotes[quotes.length - 1].total : null,
     nights: quotes.length ? quotes[0].nights : [],
   };
+}
+
+/** Lấy đủ các trang: Bluejay mặc định chỉ trả 20 dòng, và có thể tự giới hạn số dòng mỗi trang. */
+async function fetchRoomTypes(cfg: BluejayConfig, query: Record<string, string | number>): Promise<Record<string, unknown>[] | null> {
+  const all = new Map<string, Record<string, unknown>>();
+  for (let page = 1; page <= 10; page++) {
+    const r = await bluejayRequest(cfg, "/search-roomtypes", { timeoutMs: 12000, query: { ...query, page, limit: 100 } });
+    const list = r.ok ? findRoomTypes(r.json) : null;
+    if (!list) {
+      console.error("availability: Bluejay", r.status, r.error || "");
+      return null; // thiếu trang thì coi như chưa xem được, tránh tư vấn sót phòng
+    }
+    const before = all.size;
+    list.forEach((x) => all.set(String(x.id ?? x.title), x));
+    const meta = (r.json as { meta?: { total?: unknown; limit?: unknown } })?.meta;
+    const total = Number(meta?.total) || 0;
+    // Hết khi đã đủ tổng số, trang này không thêm gì mới, hoặc Bluejay không cho biết tổng và trang chưa đầy
+    if (all.size === before || (total ? all.size >= total : list.length % 20 !== 0)) break;
+  }
+  return Array.from(all.values());
 }
 
 export async function searchRooms(from: string, to: string, adults: number): Promise<Availability> {
@@ -72,12 +96,8 @@ export async function searchRooms(from: string, to: string, adults: number): Pro
   const key = `${from}|${to}|${adults}`;
   const hit = cache.get(key);
   if (hit && Date.now() - hit.at < 60000) return hit.value;
-  const r = await bluejayRequest(cfg, "/search-roomtypes", { timeoutMs: 12000, query: { property: cfg.property_id, from, to, adult: adults, child: 0, lang: "vi-VN", limit: 100 } });
-  const list = r.ok ? findRoomTypes(r.json) : null;
-  if (!list) {
-    console.error("availability: Bluejay", r.status, r.error || "");
-    return fail("Chưa xem được lịch Bluejay lúc này");
-  }
+  const list = await fetchRoomTypes(cfg, { property: cfg.property_id, from, to, adult: adults, child: 0, lang: "vi-VN" });
+  if (!list) return fail("Chưa xem được lịch Bluejay lúc này");
   const value: Availability = {
     ok: true,
     priceSource: prices.source,
