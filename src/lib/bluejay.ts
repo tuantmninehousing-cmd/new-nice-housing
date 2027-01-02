@@ -140,12 +140,27 @@ export function bluejayErrorOf(json: unknown): string {
   const e = (Array.isArray(j.errors) ? j.errors[0] : j.errors) || j.error;
   if (!e) return "";
   if (typeof e !== "object") return String(e);
-  const { code, message, detail } = e as Record<string, unknown>;
-  return String(detail || message || code || "Bluejay báo lỗi");
+  // Bluejay có lúc trả chi tiết là một đối tượng: { detail: { message: "…" } }
+  const text = (v: unknown): string => (v && typeof v === "object" ? text((v as Record<string, unknown>).message) : v ? String(v) : "");
+  const { code, message, title, detail } = e as Record<string, unknown>;
+  return text(detail) || text(message) || text(title) || text(code) || "Bluejay báo lỗi";
 }
 
-/** Thử kết nối: tìm địa chỉ và tên header đúng, lưu lại nếu thành công. */
+/** Các cơ sở mà khóa này xem được, trong câu trả lời của /properties. */
+function propertiesOf(json: unknown, depth = 0): { id: string; title: string }[] {
+  if (depth > 5 || !json || typeof json !== "object") return [];
+  const list = (json as { properties?: unknown }).properties;
+  if (Array.isArray(list)) return list.map((x) => ({ id: String((x as Record<string, unknown>)?.id ?? ""), title: String((x as Record<string, unknown>)?.title ?? "") }));
+  for (const v of Object.values(json)) { const r = propertiesOf(v, depth + 1); if (r.length) return r; }
+  return [];
+}
+
+/**
+ * Thử kết nối: tìm địa chỉ và tên header đúng, lưu lại nếu khóa xem được đúng cơ sở đã nhập.
+ * Khóa chạy được nhưng thuộc khách sạn khác (ví dụ khóa mẫu trong tài liệu Bluejay) thì KHÔNG tính là thành công.
+ */
 export async function testBluejay(cfg: BluejayConfig) {
+  let wrongOwner = "";
   const tried: { base: string; header: string; status: number; note: string }[] = [];
   const first = <T,>(saved: T | undefined, all: T[]) => (saved ? [saved, ...all.filter((x) => x !== saved)] : all);
   for (const baseUrl of first(cfg.base_url, BLUEJAY_BASES)) {
@@ -155,14 +170,27 @@ export async function testBluejay(cfg: BluejayConfig) {
       const note = (r.status === 401 ? "Bluejay không nhận khóa này. " : "") + (r.error || (blocked ? "Bị chặn trước khi tới Bluejay (thường do địa chỉ IP chưa được cho phép)" : r.ok && r.json ? "Thành công" : r.text.replace(/\s+/g, " ").slice(0, 200)));
       tried.push({ base: baseUrl, header: headerName, status: r.status, note });
       if (r.ok && r.json) {
-        await writeBluejayConfig({ base_url: baseUrl, header_name: headerName });
-        return { ok: true, header: headerName, tried, data: r.json };
+        const seen = propertiesOf(r.json);
+        let problem = "";
+        if (cfg.property_id && !seen.some((p) => p.id === cfg.property_id)) {
+          // Cơ sở chưa có gói giá nguồn BE không hiện trong danh sách, nên hỏi thẳng loại phòng của cơ sở đó
+          const own = await bluejayRequest(cfg, "/roomtypes", { baseUrl, headerName, query: { property: cfg.property_id, limit: 1 } });
+          if (!own.ok || !own.json) problem = own.error || `mã ${own.status}`;
+        }
+        if (!problem) {
+          await writeBluejayConfig({ base_url: baseUrl, header_name: headerName });
+          return { ok: true, header: headerName, tried, data: r.json, error: "" };
+        }
+        wrongOwner = `Khóa này không dùng được cho cơ sở ${cfg.property_id} (${problem}). Khóa đang xem được: ${seen.map((p) => p.title).slice(0, 5).join(", ") || "không cơ sở nào"}. Cần khóa Bluejay cấp riêng cho Nine Housing`;
+        tried[tried.length - 1].note = wrongOwner;
+        break;
       }
       // Lỗi mạng, bị chặn IP hoặc sai đường dẫn: đổi tên header cũng vô ích, sang địa chỉ khác
       if (r.status === 0 || r.status === 404 || blocked) break;
     }
   }
-  return { ok: false, header: "", tried, data: null };
+  await writeBluejayConfig({ base_url: "", header_name: "" }); // chưa chắc đúng thì coi như chưa kết nối, công tắc tự tạo đơn cũng không chạy
+  return { ok: false, header: "", tried, data: null, error: wrongOwner };
 }
 
 /** Cắt bớt dữ liệu trả về để xem cấu trúc mà không quá dài, và bỏ thông tin liên hệ. */

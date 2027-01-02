@@ -140,7 +140,7 @@ Vào https://ninehousing.com/admin → mục "Chat Nine":
 4) Ô "Ghi chú thêm cho Nine": giờ nhận/trả phòng, chính sách hủy, khuyến mãi đang chạy…
 Các mã này lưu ở config/nine-chat.json trên máy chủ, không hiện lại ra ngoài.
 Mục "Bluejay" trong trang quản trị: khóa API Bluejay, mã cơ sở 6224, link Sheet báo giá, link đặt phòng (nếu có) → Lưu → bấm
-"Kiểm tra kết nối" và "Đọc thử Sheet giá". Bluejay chỉ nhận IP đã cho phép: nhờ Bluejay mở cho IP máy chủ web, hoặc nhập proxy.
+"Kiểm tra kết nối" và "Đọc thử Sheet giá". Khóa ghi sẵn trong tài liệu API của Bluejay là khóa mẫu (khách sạn DEMO), không xem được 6224. Bluejay chỉ nhận IP đã cho phép: nhờ Bluejay mở cho IP máy chủ web, hoặc nhập proxy.
 Lưu ở config/bluejay.json.
 
 ======================================================================

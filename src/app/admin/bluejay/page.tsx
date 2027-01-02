@@ -55,7 +55,7 @@ export default function AdminBluejayPage() {
 
   const run = async (payload: Record<string, unknown>, okText: string) => {
     const d = await call(payload);
-    setResult(JSON.stringify(d.tried ? { tried: d.tried, data: d.data } : { status: d.status, error: d.error, text: d.text, data: d.data }, null, 2));
+    setResult(JSON.stringify(d.tried ? { error: d.error, tried: d.tried, data: d.data } : { status: d.status, error: d.error, text: d.text, data: d.data }, null, 2));
     setMsg(d.ok ? { ok: true, text: okText } : { ok: false, text: "Chưa được. Xem chi tiết ở khung kết quả bên dưới" + (d.error ? ": " + d.error : ".") });
   };
 

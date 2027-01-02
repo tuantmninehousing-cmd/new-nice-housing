@@ -38,7 +38,7 @@ export async function POST(request: NextRequest) {
 
     if (action === "save") {
       const patch: Record<string, string> = {};
-      if (typeof body.api_key === "string" && body.api_key.trim()) patch.api_key = body.api_key; // để trống = giữ khóa cũ
+      if (typeof body.api_key === "string" && body.api_key.trim()) Object.assign(patch, { api_key: body.api_key, base_url: "", header_name: "" }); // để trống = giữ khóa cũ; đổi khóa thì phải kiểm tra kết nối lại
       if (typeof body.property_id === "string") patch.property_id = body.property_id.replace(/[^0-9]/g, "");
       if (typeof body.proxy_url === "string" && body.proxy_url.trim()) patch.proxy_url = body.proxy_url;
       if (body.clear_proxy === true) patch.proxy_url = "";
@@ -80,7 +80,7 @@ export async function POST(request: NextRequest) {
 
     if (action === "test") {
       const r = await testBluejay(cfg);
-      return NextResponse.json({ ok: r.ok, header: r.header, tried: r.tried, data: trimForView(r.data), state: await publicState() });
+      return NextResponse.json({ ok: r.ok, error: r.error, header: r.header, tried: r.tried, data: trimForView(r.data), state: await publicState() });
     }
 
     if (action === "prices") {
